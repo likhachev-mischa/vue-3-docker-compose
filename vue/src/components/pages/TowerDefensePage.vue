@@ -1,5 +1,19 @@
 <template>
   <div class="towerDefensePage">
+    <div v-if="isGameOver" class="towerDefensePage__gameOver">
+      <div class="towerDefensePage__gameOverDialog">
+        <div class="towerDefensePage__gameOverTitle">Game Over</div>
+        <div class="towerDefensePage__text">An enemy reached the end of the path</div>
+        <button
+          type="button"
+          class="towerDefensePage__actionButton"
+          @click="() => page.restartGame()"
+        >
+          Restart
+        </button>
+      </div>
+    </div>
+
     <div class="towerDefensePage__topBar">
       <div class="towerDefensePage__levelList">
         <button
@@ -284,6 +298,7 @@ const enemies = computed(() => store.getters['towerDefense/getEnemies'])
 const projectiles = computed(() => store.getters['towerDefense/getProjectiles'])
 const currency = computed(() => store.getters['towerDefense/getCurrency'])
 const gameConfig = computed(() => store.getters['towerDefense/getGameConfig'])
+const isGameOver = computed(() => store.getters['towerDefense/getIsGameOver'])
 const selectedEnemyId = computed(() => store.getters['towerDefense/getSelectedEnemyId'])
 
 const viewBox = computed(() => `0 0 ${currentLevel.value.width} ${currentLevel.value.height}`)
@@ -396,6 +411,35 @@ onBeforeUnmount(() => page.unmount())
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
+  }
+
+  &__gameOver {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 24, 19, 0.52);
+    padding: 16px;
+  }
+
+  &__gameOverDialog {
+    width: min(100%, 320px);
+    border: 1px solid #c3d0c8;
+    border-radius: 10px;
+    padding: 20px;
+    background: #f8fbf9;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+  }
+
+  &__gameOverTitle {
+    color: #1d2b22;
+    font-size: 22px;
+    font-weight: 700;
   }
 
   &__levelList {

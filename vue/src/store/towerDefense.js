@@ -7,6 +7,7 @@ const MUTATIONS = {
   SET_SELECTED_ENEMY: 'SET_SELECTED_ENEMY',
   UPDATE_GAME_CONFIG: 'UPDATE_GAME_CONFIG',
   SET_CURRENT_CURRENCY: 'SET_CURRENT_CURRENCY',
+  RESTART_GAME: 'RESTART_GAME',
   APPLY_SIMULATION_TICK: 'APPLY_SIMULATION_TICK',
 }
 
@@ -56,6 +57,21 @@ const createGameConfig = () => {
     towerUpgradeStep: { ...DEFAULT_TOWER_UPGRADE_STEP },
     enemyBaseStats: { ...DEFAULT_ENEMY_BASE_STATS },
     projectileBaseStats: { ...DEFAULT_PROJECTILE_BASE_STATS },
+  }
+}
+
+const createRuntimeState = (currentLevelId = DEFAULT_LEVEL_ID) => {
+  return {
+    currentLevelId,
+    towersByLevel: createByLevelList(),
+    enemiesByLevel: createByLevelList(),
+    projectilesByLevel: createByLevelList(),
+    currencyByLevel: createByLevelCollection(DEFAULT_ECONOMY.STARTING_CURRENCY),
+    selectedEnemyIdByLevel: createByLevelCollection(null),
+    nextTowerId: 1,
+    nextEnemyId: 1,
+    nextProjectileId: 1,
+    isGameOver: false,
   }
 }
 
@@ -319,16 +335,8 @@ export default {
   state () {
     return {
       levels: LEVELS,
-      currentLevelId: DEFAULT_LEVEL_ID,
       gameConfig: createGameConfig(),
-      towersByLevel: createByLevelList(),
-      enemiesByLevel: createByLevelList(),
-      projectilesByLevel: createByLevelList(),
-      currencyByLevel: createByLevelCollection(DEFAULT_ECONOMY.STARTING_CURRENCY),
-      selectedEnemyIdByLevel: createByLevelCollection(null),
-      nextTowerId: 1,
-      nextEnemyId: 1,
-      nextProjectileId: 1,
+      ...createRuntimeState(),
     }
   },
   getters: {
@@ -339,16 +347,23 @@ export default {
     getProjectiles: (state) => getProjectiles(state),
     getCurrency: (state) => getCurrency(state),
     getGameConfig: (state) => state.gameConfig,
+    getIsGameOver: (state) => state.isGameOver,
     getSelectedEnemyId: (state) => state.selectedEnemyIdByLevel[state.currentLevelId],
   },
   mutations: {
     [MUTATIONS.SET_LEVEL]: (state, levelId) => {
+      if (state.isGameOver) {
+        return
+      }
       if (!LEVELS_MAP[levelId]) {
         return
       }
       state.currentLevelId = levelId
     },
     [MUTATIONS.ADD_TOWER]: (state, slotId) => {
+      if (state.isGameOver) {
+        return
+      }
       const level = getLevel(state)
       const slot = level.towerSlots.find((item) => item.id === slotId)
       if (!slot) {
@@ -378,6 +393,9 @@ export default {
       state.currencyByLevel[state.currentLevelId] = getCurrency(state) - state.gameConfig.economy.TOWER_BUILD_COST
     },
     [MUTATIONS.UPGRADE_TOWER]: (state, slotId) => {
+      if (state.isGameOver) {
+        return
+      }
       const towers = getTowers(state)
       const towerIndex = towers.findIndex((item) => item.slotId === slotId)
       if (towerIndex < 0) {
@@ -412,10 +430,16 @@ export default {
       state.currencyByLevel[state.currentLevelId] = getCurrency(state) - upgradeCost
     },
     [MUTATIONS.REMOVE_TOWER]: (state, slotId) => {
+      if (state.isGameOver) {
+        return
+      }
       const towers = getTowers(state)
       state.towersByLevel[state.currentLevelId] = towers.filter((item) => item.slotId !== slotId)
     },
     [MUTATIONS.ADD_ENEMY]: (state, point) => {
+      if (state.isGameOver) {
+        return
+      }
       const level = getLevel(state)
       const pathMeta = getLevelPathMeta(state)
       const enemies = getEnemies(state)
@@ -433,6 +457,9 @@ export default {
       state.selectedEnemyIdByLevel[state.currentLevelId] = enemy.id
     },
     [MUTATIONS.SET_SELECTED_ENEMY]: (state, enemyId) => {
+      if (state.isGameOver) {
+        return
+      }
       const enemies = getEnemies(state)
       const targetEnemy = enemies.find((item) => item.id === enemyId)
       if (!targetEnemy) {
@@ -467,7 +494,13 @@ export default {
       }
       state.currencyByLevel[state.currentLevelId] = Math.max(0, nextValue)
     },
+    [MUTATIONS.RESTART_GAME]: (state) => {
+      Object.assign(state, createRuntimeState(state.currentLevelId))
+    },
     [MUTATIONS.APPLY_SIMULATION_TICK]: (state, deltaMs) => {
+      if (state.isGameOver) {
+        return
+      }
       const pathMeta = getLevelPathMeta(state)
       const towers = getTowers(state)
       const enemies = getEnemies(state)
@@ -551,7 +584,8 @@ export default {
       })
 
       const defeatedEnemies = nextEnemies.filter((enemy) => enemy.health <= 0)
-      const aliveEnemies = nextEnemies.filter((enemy) => enemy.health > 0)
+      const escapedEnemy = nextEnemies.find((enemy) => enemy.hasReachedPathEnd)
+      const aliveEnemies = nextEnemies.filter((enemy) => enemy.health > 0 && !enemy.hasReachedPathEnd)
       const aliveEnemyMap = aliveEnemies.reduce((accumulator, enemy) => {
         accumulator[enemy.id] = true
         return accumulator
@@ -565,6 +599,7 @@ export default {
       state.projectilesByLevel[state.currentLevelId] = aliveProjectiles
       state.currencyByLevel[state.currentLevelId] = getCurrency(state) + defeatedEnemies.length * state.gameConfig.economy.ENEMY_KILL_REWARD
       state.selectedEnemyIdByLevel[state.currentLevelId] = selectedEnemyAlive ? selectedEnemyId : null
+      state.isGameOver = Boolean(escapedEnemy)
     },
   },
   actions: {
@@ -591,6 +626,9 @@ export default {
     },
     setCurrentCurrency: (store, value) => {
       store.commit(MUTATIONS.SET_CURRENT_CURRENCY, value)
+    },
+    restartGame: (store) => {
+      store.commit(MUTATIONS.RESTART_GAME)
     },
     runSimulationTick: (store, deltaMs) => {
       store.commit(MUTATIONS.APPLY_SIMULATION_TICK, deltaMs)

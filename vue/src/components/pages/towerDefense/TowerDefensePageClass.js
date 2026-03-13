@@ -91,6 +91,13 @@ class TowerDefensePageClass {
     this.store.dispatch('towerDefense/setCurrentCurrency', event.target.value)
   }
 
+  restartGame = () => {
+    this.store.dispatch('towerDefense/restartGame')
+    this.resetSlotSelection()
+    this.resetEnemySpawnPoint()
+    this.focusBoard()
+  }
+
   runTick = () => {
     this.store.dispatch('towerDefense/runSimulationTick', this.tickMs)
   }
