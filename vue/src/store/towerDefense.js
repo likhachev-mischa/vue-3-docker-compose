@@ -13,6 +13,14 @@ const LIMITS = {
   MIN_COORDINATE: 0,
 }
 
+const ECONOMY = {
+  STARTING_CURRENCY: 100,
+  TOWER_BUILD_COST: 100,
+  TOWER_UPGRADE_COST_BASE: 60,
+  TOWER_UPGRADE_COST_STEP: 40,
+  ENEMY_KILL_REWARD: 40,
+}
+
 const TOWER_BASE_STATS = {
   damage: 16,
   health: 120,
@@ -146,6 +154,7 @@ const createByLevelList = () => LEVELS.reduce((accumulator, level) => {
 
 const clampValue = (value, min, max) => Math.min(Math.max(value, min), max)
 const getLevelPathMeta = (state) => LEVEL_PATH_META_MAP[state.currentLevelId]
+const getTowerUpgradeCost = (towerLevel) => ECONOMY.TOWER_UPGRADE_COST_BASE + (towerLevel - 1) * ECONOMY.TOWER_UPGRADE_COST_STEP
 
 const getPointOnPathByDistance = (pathMeta, distance) => {
   if (!pathMeta.segments.length) {
@@ -246,6 +255,7 @@ const getLevel = (state) => LEVELS_MAP[state.currentLevelId] || LEVELS_MAP[DEFAU
 const getTowers = (state) => state.towersByLevel[state.currentLevelId] || []
 const getEnemies = (state) => state.enemiesByLevel[state.currentLevelId] || []
 const getProjectiles = (state) => state.projectilesByLevel[state.currentLevelId] || []
+const getCurrency = (state) => state.currencyByLevel[state.currentLevelId] || 0
 
 class TowerEntity {
   constructor(payload) {
@@ -297,6 +307,7 @@ export default {
       towersByLevel: createByLevelList(),
       enemiesByLevel: createByLevelList(),
       projectilesByLevel: createByLevelList(),
+      currencyByLevel: createByLevelCollection(ECONOMY.STARTING_CURRENCY),
       selectedEnemyIdByLevel: createByLevelCollection(null),
       nextTowerId: 1,
       nextEnemyId: 1,
@@ -309,6 +320,9 @@ export default {
     getTowers: (state) => getTowers(state),
     getEnemies: (state) => getEnemies(state),
     getProjectiles: (state) => getProjectiles(state),
+    getCurrency: (state) => getCurrency(state),
+    getEconomy: () => ECONOMY,
+    getLimits: () => LIMITS,
     getSelectedEnemyId: (state) => state.selectedEnemyIdByLevel[state.currentLevelId],
   },
   mutations: {
@@ -331,6 +345,10 @@ export default {
         return
       }
 
+      if (getCurrency(state) < ECONOMY.TOWER_BUILD_COST) {
+        return
+      }
+
       const tower = new TowerEntity({
         id: state.nextTowerId,
         slotId: slot.id,
@@ -340,6 +358,7 @@ export default {
 
       state.nextTowerId += 1
       state.towersByLevel[state.currentLevelId] = [...towers, tower]
+      state.currencyByLevel[state.currentLevelId] = getCurrency(state) - ECONOMY.TOWER_BUILD_COST
     },
     [MUTATIONS.UPGRADE_TOWER]: (state, slotId) => {
       const towers = getTowers(state)
@@ -350,6 +369,11 @@ export default {
 
       const tower = towers[towerIndex]
       if (tower.level >= LIMITS.MAX_TOWER_LEVEL) {
+        return
+      }
+
+      const upgradeCost = getTowerUpgradeCost(tower.level)
+      if (getCurrency(state) < upgradeCost) {
         return
       }
 
@@ -368,6 +392,7 @@ export default {
         }
         return item
       })
+      state.currencyByLevel[state.currentLevelId] = getCurrency(state) - upgradeCost
     },
     [MUTATIONS.REMOVE_TOWER]: (state, slotId) => {
       const towers = getTowers(state)
@@ -479,6 +504,7 @@ export default {
         }
       })
 
+      const defeatedEnemies = nextEnemies.filter((enemy) => enemy.health <= 0)
       const aliveEnemies = nextEnemies.filter((enemy) => enemy.health > 0)
       const aliveEnemyMap = aliveEnemies.reduce((accumulator, enemy) => {
         accumulator[enemy.id] = true
@@ -491,6 +517,7 @@ export default {
       state.towersByLevel[state.currentLevelId] = nextTowers
       state.enemiesByLevel[state.currentLevelId] = aliveEnemies
       state.projectilesByLevel[state.currentLevelId] = aliveProjectiles
+      state.currencyByLevel[state.currentLevelId] = getCurrency(state) + defeatedEnemies.length * ECONOMY.ENEMY_KILL_REWARD
       state.selectedEnemyIdByLevel[state.currentLevelId] = selectedEnemyAlive ? selectedEnemyId : null
     },
   },

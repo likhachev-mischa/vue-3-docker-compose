@@ -13,6 +13,9 @@
           {{ level.name }}
         </button>
       </div>
+      <div class="towerDefensePage__currencyBox">
+        Coins: {{ currency }}
+      </div>
     </div>
 
     <div class="towerDefensePage__layout">
@@ -86,16 +89,21 @@
           <div class="towerDefensePage__sectionTitle">Selected Slot</div>
           <div class="towerDefensePage__text">{{ selectedSlotText }}</div>
           <div class="towerDefensePage__actions">
-            <button type="button" class="towerDefensePage__actionButton" @click="() => page.addTower()">
-              Add Tower
+            <button
+              type="button"
+              class="towerDefensePage__actionButton"
+              :disabled="!canAddTower"
+              @click="() => page.addTower()"
+            >
+              Add Tower {{ towerBuildCost }}
             </button>
             <button
               type="button"
               class="towerDefensePage__actionButton"
-              :disabled="!selectedTower"
+              :disabled="!canUpgradeTower"
               @click="() => page.upgradeTower()"
             >
-              Upgrade Tower
+              Upgrade Tower {{ selectedTowerUpgradeCost }}
             </button>
             <button
               type="button"
@@ -106,6 +114,14 @@
               Remove Tower
             </button>
           </div>
+        </div>
+
+        <div class="towerDefensePage__panelSection">
+          <div class="towerDefensePage__sectionTitle">Economy</div>
+          <div class="towerDefensePage__text">Coins: {{ currency }}</div>
+          <div class="towerDefensePage__text">Build Cost: {{ towerBuildCost }}</div>
+          <div class="towerDefensePage__text">Upgrade Cost: {{ selectedTowerUpgradeCost }}</div>
+          <div class="towerDefensePage__text">Kill Reward: {{ enemyKillReward }}</div>
         </div>
 
         <div class="towerDefensePage__panelSection">
@@ -171,10 +187,17 @@ const currentLevel = computed(() => store.getters['towerDefense/getCurrentLevel'
 const towers = computed(() => store.getters['towerDefense/getTowers'])
 const enemies = computed(() => store.getters['towerDefense/getEnemies'])
 const projectiles = computed(() => store.getters['towerDefense/getProjectiles'])
+const currency = computed(() => store.getters['towerDefense/getCurrency'])
+const economy = computed(() => store.getters['towerDefense/getEconomy'])
+const limits = computed(() => store.getters['towerDefense/getLimits'])
 const selectedEnemyId = computed(() => store.getters['towerDefense/getSelectedEnemyId'])
 
 const viewBox = computed(() => `0 0 ${currentLevel.value.width} ${currentLevel.value.height}`)
 const pathPoints = computed(() => currentLevel.value.path.map((point) => `${point.x},${point.y}`).join(' '))
+const towerBuildCost = computed(() => economy.value.TOWER_BUILD_COST)
+const towerUpgradeCostBase = computed(() => economy.value.TOWER_UPGRADE_COST_BASE)
+const towerUpgradeCostStep = computed(() => economy.value.TOWER_UPGRADE_COST_STEP)
+const enemyKillReward = computed(() => economy.value.ENEMY_KILL_REWARD)
 
 const towerBySlotId = computed(() => {
   const map = {}
@@ -194,6 +217,33 @@ const selectedTower = computed(() => {
     return null
   }
   return towerBySlotId.value[selectedSlotId.value] || null
+})
+
+const canAddTower = computed(() => {
+  if (!selectedSlotId.value) {
+    return false
+  }
+  if (selectedTower.value) {
+    return false
+  }
+  return currency.value >= towerBuildCost.value
+})
+
+const selectedTowerUpgradeCost = computed(() => {
+  if (!selectedTower.value) {
+    return towerUpgradeCostBase.value
+  }
+  return towerUpgradeCostBase.value + (selectedTower.value.level - 1) * towerUpgradeCostStep.value
+})
+
+const canUpgradeTower = computed(() => {
+  if (!selectedTower.value) {
+    return false
+  }
+  if (selectedTower.value.level >= limits.value.MAX_TOWER_LEVEL) {
+    return false
+  }
+  return currency.value >= selectedTowerUpgradeCost.value
 })
 
 const selectedSlotText = computed(() => {
@@ -259,6 +309,16 @@ onBeforeUnmount(() => page.unmount())
     flex-wrap: wrap;
   }
 
+  &__currencyBox {
+    border: 1px solid #c3d0c8;
+    border-radius: 6px;
+    padding: 6px 10px;
+    background: #f8fbf9;
+    color: #26382f;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
   &__levelButton,
   &__actionButton {
     border: 1px solid #bac7bf;
@@ -267,6 +327,11 @@ onBeforeUnmount(() => page.unmount())
     border-radius: 6px;
     padding: 6px 10px;
     cursor: pointer;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
   }
 
   &__levelButton--active {
