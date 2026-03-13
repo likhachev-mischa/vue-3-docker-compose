@@ -39,7 +39,6 @@ const DEFAULT_TOWER_UPGRADE_STEP = {
 }
 
 const DEFAULT_ENEMY_BASE_STATS = {
-  health: 120,
   radius: 10,
   speed: 90,
 }
@@ -49,6 +48,24 @@ const DEFAULT_PROJECTILE_BASE_STATS = {
   radius: 4,
 }
 
+export const ENEMY_TYPE_IDS = {
+  RED: 'RED',
+  BLUE: 'BLUE',
+  YELLOW: 'YELLOW',
+}
+
+const ENEMY_TYPE_LIST = [
+  { id: ENEMY_TYPE_IDS.RED, name: 'Red', colorClass: 'towerDefensePage__enemy--red' },
+  { id: ENEMY_TYPE_IDS.BLUE, name: 'Blue', colorClass: 'towerDefensePage__enemy--blue' },
+  { id: ENEMY_TYPE_IDS.YELLOW, name: 'Yellow', colorClass: 'towerDefensePage__enemy--yellow' },
+]
+
+const DEFAULT_ENEMY_TYPES = {
+  [ENEMY_TYPE_IDS.RED]: 20,
+  [ENEMY_TYPE_IDS.BLUE]: 30,
+  [ENEMY_TYPE_IDS.YELLOW]: 40,
+}
+
 const createGameConfig = () => {
   return {
     limits: { ...DEFAULT_LIMITS },
@@ -56,6 +73,7 @@ const createGameConfig = () => {
     towerBaseStats: { ...DEFAULT_TOWER_BASE_STATS },
     towerUpgradeStep: { ...DEFAULT_TOWER_UPGRADE_STEP },
     enemyBaseStats: { ...DEFAULT_ENEMY_BASE_STATS },
+    enemyTypes: { ...DEFAULT_ENEMY_TYPES },
     projectileBaseStats: { ...DEFAULT_PROJECTILE_BASE_STATS },
   }
 }
@@ -307,9 +325,11 @@ class TowerEntity {
 class EnemyEntity {
   constructor(payload) {
     this.id = payload.id
+    this.enemyTypeId = payload.enemyTypeId
+    this.enemyColorClass = payload.enemyColorClass
     this.x = payload.x
     this.y = payload.y
-    this.health = payload.baseStats.health
+    this.health = payload.health
     this.radius = payload.baseStats.radius
     this.speed = payload.baseStats.speed
     this.pathDistance = payload.pathDistance || 0
@@ -347,6 +367,7 @@ export default {
     getProjectiles: (state) => getProjectiles(state),
     getCurrency: (state) => getCurrency(state),
     getGameConfig: (state) => state.gameConfig,
+    getEnemyTypes: () => ENEMY_TYPE_LIST,
     getIsGameOver: (state) => state.isGameOver,
     getSelectedEnemyId: (state) => state.selectedEnemyIdByLevel[state.currentLevelId],
   },
@@ -436,20 +457,29 @@ export default {
       const towers = getTowers(state)
       state.towersByLevel[state.currentLevelId] = towers.filter((item) => item.slotId !== slotId)
     },
-    [MUTATIONS.ADD_ENEMY]: (state, point) => {
+    [MUTATIONS.ADD_ENEMY]: (state, payload) => {
       if (state.isGameOver) {
         return
       }
       const level = getLevel(state)
       const pathMeta = getLevelPathMeta(state)
       const enemies = getEnemies(state)
+      const point = payload && payload.point ? payload.point : payload
+      const enemyTypeId = payload && payload.enemyTypeId ? payload.enemyTypeId : ENEMY_TYPE_IDS.RED
+      const enemyType = ENEMY_TYPE_LIST.find((item) => item.id === enemyTypeId)
       const enemyPosition = createEnemyPosition(pathMeta, point || level.enemySpawn)
+      if (!enemyType) {
+        return
+      }
       const enemy = new EnemyEntity({
         id: state.nextEnemyId,
+        enemyTypeId,
+        enemyColorClass: enemyType.colorClass,
         x: clampValue(enemyPosition.x, state.gameConfig.limits.MIN_COORDINATE, level.width),
         y: clampValue(enemyPosition.y, state.gameConfig.limits.MIN_COORDINATE, level.height),
         pathDistance: enemyPosition.pathDistance,
         baseStats: state.gameConfig.enemyBaseStats,
+        health: state.gameConfig.enemyTypes[enemyTypeId],
       })
 
       state.nextEnemyId += 1

@@ -84,7 +84,7 @@
               :cy="enemy.y"
               :r="enemy.radius"
               class="towerDefensePage__enemy"
-              :class="{ 'towerDefensePage__enemy--active': enemy.id === selectedEnemyId }"
+              :class="[enemy.enemyColorClass, { 'towerDefensePage__enemy--active': enemy.id === selectedEnemyId }]"
               @click.stop="() => page.selectEnemy(enemy.id)"
             />
 
@@ -198,6 +198,14 @@
               Y
               <input v-model.number="enemySpawnY" type="number" class="towerDefensePage__pointInput">
             </label>
+            <label class="towerDefensePage__pointLabel">
+              Type
+              <select v-model="selectedEnemyTypeId" class="towerDefensePage__pointInput towerDefensePage__select">
+                <option v-for="enemyType in enemyTypes" :key="enemyType.id" :value="enemyType.id">
+                  {{ enemyType.name }}
+                </option>
+              </select>
+            </label>
           </div>
           <button type="button" class="towerDefensePage__actionButton" @click="() => page.spawnEnemyAtCustomPoint()">
             Add Enemy On Path
@@ -221,6 +229,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
+import { ENEMY_TYPE_IDS } from '@/store/towerDefense'
 import TowerDefensePageClass from '@/components/pages/towerDefense/TowerDefensePageClass'
 
 const TICK_MS = 120
@@ -268,9 +277,17 @@ const ADMIN_SECTIONS = [
     id: 'enemyBaseStats',
     title: 'Enemy',
     fields: [
-      { key: 'health', label: 'Health' },
       { key: 'radius', label: 'Radius' },
       { key: 'speed', label: 'Speed' },
+    ],
+  },
+  {
+    id: 'enemyTypes',
+    title: 'Enemy Types',
+    fields: [
+      { key: ENEMY_TYPE_IDS.RED, label: 'Red Health' },
+      { key: ENEMY_TYPE_IDS.BLUE, label: 'Blue Health' },
+      { key: ENEMY_TYPE_IDS.YELLOW, label: 'Yellow Health' },
     ],
   },
   {
@@ -290,6 +307,7 @@ const selectedSlotId = ref(null)
 const simulationIntervalId = ref(null)
 const enemySpawnX = ref(0)
 const enemySpawnY = ref(0)
+const selectedEnemyTypeId = ref(ENEMY_TYPE_IDS.RED)
 
 const levels = computed(() => store.getters['towerDefense/getLevels'])
 const currentLevel = computed(() => store.getters['towerDefense/getCurrentLevel'])
@@ -298,6 +316,7 @@ const enemies = computed(() => store.getters['towerDefense/getEnemies'])
 const projectiles = computed(() => store.getters['towerDefense/getProjectiles'])
 const currency = computed(() => store.getters['towerDefense/getCurrency'])
 const gameConfig = computed(() => store.getters['towerDefense/getGameConfig'])
+const enemyTypes = computed(() => store.getters['towerDefense/getEnemyTypes'])
 const isGameOver = computed(() => store.getters['towerDefense/getIsGameOver'])
 const selectedEnemyId = computed(() => store.getters['towerDefense/getSelectedEnemyId'])
 
@@ -374,7 +393,7 @@ const selectedEnemyText = computed(() => {
   if (!selectedEnemy.value) {
     return 'No enemy selected'
   }
-  return `Enemy #${selectedEnemy.value.id}  hp:${Math.round(selectedEnemy.value.health)}  x:${Math.round(selectedEnemy.value.x)} y:${Math.round(selectedEnemy.value.y)}  route:${Math.round(selectedEnemy.value.pathDistance)}`
+  return `Enemy #${selectedEnemy.value.id}  type:${selectedEnemy.value.enemyTypeId}  hp:${Math.round(selectedEnemy.value.health)}  x:${Math.round(selectedEnemy.value.x)} y:${Math.round(selectedEnemy.value.y)}  route:${Math.round(selectedEnemy.value.pathDistance)}`
 })
 
 const normalizeSpawnCoordinate = (value, fallback, max) => {
@@ -390,6 +409,7 @@ const page = new TowerDefensePageClass({
   currentLevel,
   enemySpawnX,
   enemySpawnY,
+  selectedEnemyTypeId,
   normalizeSpawnCoordinate,
   selectedSlotId,
   simulationIntervalId,
@@ -546,10 +566,25 @@ onBeforeUnmount(() => page.unmount())
   }
 
   &__enemy {
-    fill: #a33636;
-    stroke: #631212;
+    fill: #7d7d7d;
+    stroke: #434343;
     stroke-width: 2;
     cursor: pointer;
+  }
+
+  &__enemy--red {
+    fill: #b83c3c;
+    stroke: #631212;
+  }
+
+  &__enemy--blue {
+    fill: #4077c9;
+    stroke: #1b3b72;
+  }
+
+  &__enemy--yellow {
+    fill: #ddb93f;
+    stroke: #7d6412;
   }
 
   &__enemy--active {
@@ -643,6 +678,10 @@ onBeforeUnmount(() => page.unmount())
     border-radius: 6px;
     padding: 4px 6px;
     width: 90px;
+  }
+
+  &__select {
+    background: #ffffff;
   }
 
   &__actionButton--danger {

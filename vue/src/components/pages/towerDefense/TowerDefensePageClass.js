@@ -5,6 +5,7 @@ class TowerDefensePageClass {
     this.currentLevel = payload.currentLevel
     this.enemySpawnX = payload.enemySpawnX
     this.enemySpawnY = payload.enemySpawnY
+    this.selectedEnemyTypeId = payload.selectedEnemyTypeId
     this.normalizeSpawnCoordinate = payload.normalizeSpawnCoordinate
     this.selectedSlotId = payload.selectedSlotId
     this.simulationIntervalId = payload.simulationIntervalId
@@ -66,11 +67,13 @@ class TowerDefensePageClass {
 
   spawnEnemyAtCustomPoint = () => {
     const level = this.currentLevel.value
-    const point = {
-      x: this.normalizeSpawnCoordinate(this.enemySpawnX.value, level.enemySpawn.x, level.width),
-      y: this.normalizeSpawnCoordinate(this.enemySpawnY.value, level.enemySpawn.y, level.height),
-    }
-    this.store.dispatch('towerDefense/addEnemyAtPoint', point)
+    this.store.dispatch('towerDefense/addEnemyAtPoint', {
+      point: {
+        x: this.normalizeSpawnCoordinate(this.enemySpawnX.value, level.enemySpawn.x, level.width),
+        y: this.normalizeSpawnCoordinate(this.enemySpawnY.value, level.enemySpawn.y, level.height),
+      },
+      enemyTypeId: this.selectedEnemyTypeId.value,
+    })
     this.focusBoard()
   }
 
