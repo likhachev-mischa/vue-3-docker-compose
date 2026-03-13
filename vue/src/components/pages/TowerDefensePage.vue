@@ -19,69 +19,106 @@
     </div>
 
     <div class="towerDefensePage__layout">
-      <div
-        ref="boardElement"
-        class="towerDefensePage__boardFrame"
-        tabindex="0"
-      >
-        <svg
-          :viewBox="viewBox"
-          class="towerDefensePage__board"
+      <div class="towerDefensePage__main">
+        <div
+          ref="boardElement"
+          class="towerDefensePage__boardFrame"
+          tabindex="0"
         >
-          <polyline :points="pathPoints" class="towerDefensePage__path" />
+          <svg
+            :viewBox="viewBox"
+            class="towerDefensePage__board"
+          >
+            <polyline :points="pathPoints" class="towerDefensePage__path" />
 
-          <circle
-            v-for="tower in towers"
-            :key="`range-${tower.id}`"
-            :cx="tower.x"
-            :cy="tower.y"
-            :r="tower.attackRadius"
-            class="towerDefensePage__towerRange"
-          />
+            <circle
+              v-for="tower in towers"
+              :key="`range-${tower.id}`"
+              :cx="tower.x"
+              :cy="tower.y"
+              :r="tower.attackRadius"
+              class="towerDefensePage__towerRange"
+            />
 
-          <circle
-            v-for="slot in currentLevel.towerSlots"
-            :key="slot.id"
-            :cx="slot.x"
-            :cy="slot.y"
-            :r="18"
-            class="towerDefensePage__slot"
-            :class="{
-              'towerDefensePage__slot--active': slot.id === selectedSlotId,
-              'towerDefensePage__slot--busy': Boolean(towerBySlotId[slot.id]),
-            }"
-            @click.stop="() => page.selectSlot(slot.id)"
-          />
+            <circle
+              v-for="slot in currentLevel.towerSlots"
+              :key="slot.id"
+              :cx="slot.x"
+              :cy="slot.y"
+              :r="18"
+              class="towerDefensePage__slot"
+              :class="{
+                'towerDefensePage__slot--active': slot.id === selectedSlotId,
+                'towerDefensePage__slot--busy': Boolean(towerBySlotId[slot.id]),
+              }"
+              @click.stop="() => page.selectSlot(slot.id)"
+            />
 
-          <circle
-            v-for="tower in towers"
-            :key="tower.id"
-            :cx="tower.x"
-            :cy="tower.y"
-            :r="12"
-            class="towerDefensePage__tower"
-          />
+            <circle
+              v-for="tower in towers"
+              :key="tower.id"
+              :cx="tower.x"
+              :cy="tower.y"
+              :r="12"
+              class="towerDefensePage__tower"
+            />
 
-          <circle
-            v-for="enemy in enemies"
-            :key="enemy.id"
-            :cx="enemy.x"
-            :cy="enemy.y"
-            :r="enemy.radius"
-            class="towerDefensePage__enemy"
-            :class="{ 'towerDefensePage__enemy--active': enemy.id === selectedEnemyId }"
-            @click.stop="() => page.selectEnemy(enemy.id)"
-          />
+            <circle
+              v-for="enemy in enemies"
+              :key="enemy.id"
+              :cx="enemy.x"
+              :cy="enemy.y"
+              :r="enemy.radius"
+              class="towerDefensePage__enemy"
+              :class="{ 'towerDefensePage__enemy--active': enemy.id === selectedEnemyId }"
+              @click.stop="() => page.selectEnemy(enemy.id)"
+            />
 
-          <circle
-            v-for="projectile in projectiles"
-            :key="projectile.id"
-            :cx="projectile.x"
-            :cy="projectile.y"
-            :r="projectile.radius"
-            class="towerDefensePage__projectile"
-          />
-        </svg>
+            <circle
+              v-for="projectile in projectiles"
+              :key="projectile.id"
+              :cx="projectile.x"
+              :cy="projectile.y"
+              :r="projectile.radius"
+              class="towerDefensePage__projectile"
+            />
+          </svg>
+        </div>
+
+        <div class="towerDefensePage__adminPanel">
+          <div class="towerDefensePage__sectionTitle">Admin Panel</div>
+          <div class="towerDefensePage__adminList">
+            <label class="towerDefensePage__pointLabel">
+              Current Coins
+              <input
+                :value="currency"
+                type="number"
+                class="towerDefensePage__pointInput"
+                @input="(event) => page.updateCurrentCurrency(event)"
+              >
+            </label>
+            <div
+              v-for="section in adminSections"
+              :key="section.id"
+              class="towerDefensePage__adminSection"
+            >
+              <div class="towerDefensePage__adminTitle">{{ section.title }}</div>
+              <label
+                v-for="field in section.fields"
+                :key="field.key"
+                class="towerDefensePage__pointLabel"
+              >
+                {{ field.label }}
+                <input
+                  :value="gameConfig[section.id][field.key]"
+                  type="number"
+                  class="towerDefensePage__pointInput"
+                  @input="(event) => page.updateGameConfigValue(section.id, field.key, event)"
+                >
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="towerDefensePage__panel">
@@ -173,6 +210,64 @@ import { useStore } from 'vuex'
 import TowerDefensePageClass from '@/components/pages/towerDefense/TowerDefensePageClass'
 
 const TICK_MS = 120
+const ADMIN_SECTIONS = [
+  {
+    id: 'limits',
+    title: 'Limits',
+    fields: [
+      { key: 'MAX_TOWER_LEVEL', label: 'Max Tower Level' },
+      { key: 'MIN_COORDINATE', label: 'Min Coordinate' },
+    ],
+  },
+  {
+    id: 'economy',
+    title: 'Economy',
+    fields: [
+      { key: 'STARTING_CURRENCY', label: 'Starting Currency' },
+      { key: 'TOWER_BUILD_COST', label: 'Tower Build Cost' },
+      { key: 'TOWER_UPGRADE_COST_BASE', label: 'Upgrade Cost Base' },
+      { key: 'TOWER_UPGRADE_COST_STEP', label: 'Upgrade Cost Step' },
+      { key: 'ENEMY_KILL_REWARD', label: 'Enemy Kill Reward' },
+    ],
+  },
+  {
+    id: 'towerBaseStats',
+    title: 'Tower Base',
+    fields: [
+      { key: 'damage', label: 'Damage' },
+      { key: 'health', label: 'Health' },
+      { key: 'rateOfFire', label: 'Rate Of Fire' },
+      { key: 'attackRadius', label: 'Attack Radius' },
+    ],
+  },
+  {
+    id: 'towerUpgradeStep',
+    title: 'Tower Upgrade',
+    fields: [
+      { key: 'damage', label: 'Damage Step' },
+      { key: 'health', label: 'Health Step' },
+      { key: 'rateOfFire', label: 'Rate Of Fire Step' },
+      { key: 'attackRadius', label: 'Attack Radius Step' },
+    ],
+  },
+  {
+    id: 'enemyBaseStats',
+    title: 'Enemy',
+    fields: [
+      { key: 'health', label: 'Health' },
+      { key: 'radius', label: 'Radius' },
+      { key: 'speed', label: 'Speed' },
+    ],
+  },
+  {
+    id: 'projectileBaseStats',
+    title: 'Projectile',
+    fields: [
+      { key: 'speed', label: 'Speed' },
+      { key: 'radius', label: 'Radius' },
+    ],
+  },
+]
 
 const store = useStore()
 
@@ -188,16 +283,16 @@ const towers = computed(() => store.getters['towerDefense/getTowers'])
 const enemies = computed(() => store.getters['towerDefense/getEnemies'])
 const projectiles = computed(() => store.getters['towerDefense/getProjectiles'])
 const currency = computed(() => store.getters['towerDefense/getCurrency'])
-const economy = computed(() => store.getters['towerDefense/getEconomy'])
-const limits = computed(() => store.getters['towerDefense/getLimits'])
+const gameConfig = computed(() => store.getters['towerDefense/getGameConfig'])
 const selectedEnemyId = computed(() => store.getters['towerDefense/getSelectedEnemyId'])
 
 const viewBox = computed(() => `0 0 ${currentLevel.value.width} ${currentLevel.value.height}`)
 const pathPoints = computed(() => currentLevel.value.path.map((point) => `${point.x},${point.y}`).join(' '))
-const towerBuildCost = computed(() => economy.value.TOWER_BUILD_COST)
-const towerUpgradeCostBase = computed(() => economy.value.TOWER_UPGRADE_COST_BASE)
-const towerUpgradeCostStep = computed(() => economy.value.TOWER_UPGRADE_COST_STEP)
-const enemyKillReward = computed(() => economy.value.ENEMY_KILL_REWARD)
+const adminSections = computed(() => ADMIN_SECTIONS)
+const towerBuildCost = computed(() => gameConfig.value.economy.TOWER_BUILD_COST)
+const towerUpgradeCostBase = computed(() => gameConfig.value.economy.TOWER_UPGRADE_COST_BASE)
+const towerUpgradeCostStep = computed(() => gameConfig.value.economy.TOWER_UPGRADE_COST_STEP)
+const enemyKillReward = computed(() => gameConfig.value.economy.ENEMY_KILL_REWARD)
 
 const towerBySlotId = computed(() => {
   const map = {}
@@ -240,7 +335,7 @@ const canUpgradeTower = computed(() => {
   if (!selectedTower.value) {
     return false
   }
-  if (selectedTower.value.level >= limits.value.MAX_TOWER_LEVEL) {
+  if (selectedTower.value.level >= gameConfig.value.limits.MAX_TOWER_LEVEL) {
     return false
   }
   return currency.value >= selectedTowerUpgradeCost.value
@@ -345,6 +440,13 @@ onBeforeUnmount(() => page.unmount())
     gap: 12px;
   }
 
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
   &__boardFrame {
     border: 1px solid #c3d0c8;
     border-radius: 8px;
@@ -429,6 +531,39 @@ onBeforeUnmount(() => page.unmount())
     border-radius: 8px;
     padding: 10px;
     background: #f8fbf9;
+  }
+
+  &__adminPanel {
+    border: 1px solid #c3d0c8;
+    border-radius: 8px;
+    padding: 10px;
+    background: #f8fbf9;
+  }
+
+  &__adminList,
+  &__adminSection {
+    display: grid;
+    gap: 12px;
+  }
+
+  &__adminList {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    align-items: start;
+  }
+
+  &__adminSection {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    padding: 12px;
+    border: 1px solid #dbe5df;
+    border-radius: 6px;
+    background: #ffffff;
+  }
+
+  &__adminTitle {
+    grid-column: 1 / -1;
+    color: #1d2b22;
+    font-size: 13px;
+    font-weight: 700;
   }
 
   &__sectionTitle {

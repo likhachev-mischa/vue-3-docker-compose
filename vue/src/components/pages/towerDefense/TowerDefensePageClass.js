@@ -79,6 +79,18 @@ class TowerDefensePageClass {
     this.focusBoard()
   }
 
+  updateGameConfigValue = (section, key, event) => {
+    this.store.dispatch('towerDefense/updateGameConfigValue', {
+      section,
+      key,
+      value: event.target.value,
+    })
+  }
+
+  updateCurrentCurrency = (event) => {
+    this.store.dispatch('towerDefense/setCurrentCurrency', event.target.value)
+  }
+
   runTick = () => {
     this.store.dispatch('towerDefense/runSimulationTick', this.tickMs)
   }

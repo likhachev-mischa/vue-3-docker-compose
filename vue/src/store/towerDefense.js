@@ -5,15 +5,17 @@ const MUTATIONS = {
   REMOVE_TOWER: 'REMOVE_TOWER',
   ADD_ENEMY: 'ADD_ENEMY',
   SET_SELECTED_ENEMY: 'SET_SELECTED_ENEMY',
+  UPDATE_GAME_CONFIG: 'UPDATE_GAME_CONFIG',
+  SET_CURRENT_CURRENCY: 'SET_CURRENT_CURRENCY',
   APPLY_SIMULATION_TICK: 'APPLY_SIMULATION_TICK',
 }
 
-const LIMITS = {
+const DEFAULT_LIMITS = {
   MAX_TOWER_LEVEL: 5,
   MIN_COORDINATE: 0,
 }
 
-const ECONOMY = {
+const DEFAULT_ECONOMY = {
   STARTING_CURRENCY: 100,
   TOWER_BUILD_COST: 100,
   TOWER_UPGRADE_COST_BASE: 60,
@@ -21,29 +23,40 @@ const ECONOMY = {
   ENEMY_KILL_REWARD: 40,
 }
 
-const TOWER_BASE_STATS = {
+const DEFAULT_TOWER_BASE_STATS = {
   damage: 16,
   health: 120,
   rateOfFire: 1.2,
   attackRadius: 110,
 }
 
-const TOWER_UPGRADE_STEP = {
+const DEFAULT_TOWER_UPGRADE_STEP = {
   damage: 6,
   health: 40,
   rateOfFire: 0.2,
   attackRadius: 16,
 }
 
-const ENEMY_BASE_STATS = {
+const DEFAULT_ENEMY_BASE_STATS = {
   health: 120,
   radius: 10,
   speed: 90,
 }
 
-const PROJECTILE_BASE_STATS = {
+const DEFAULT_PROJECTILE_BASE_STATS = {
   speed: 300,
   radius: 4,
+}
+
+const createGameConfig = () => {
+  return {
+    limits: { ...DEFAULT_LIMITS },
+    economy: { ...DEFAULT_ECONOMY },
+    towerBaseStats: { ...DEFAULT_TOWER_BASE_STATS },
+    towerUpgradeStep: { ...DEFAULT_TOWER_UPGRADE_STEP },
+    enemyBaseStats: { ...DEFAULT_ENEMY_BASE_STATS },
+    projectileBaseStats: { ...DEFAULT_PROJECTILE_BASE_STATS },
+  }
 }
 
 const LEVELS = [
@@ -154,7 +167,10 @@ const createByLevelList = () => LEVELS.reduce((accumulator, level) => {
 
 const clampValue = (value, min, max) => Math.min(Math.max(value, min), max)
 const getLevelPathMeta = (state) => LEVEL_PATH_META_MAP[state.currentLevelId]
-const getTowerUpgradeCost = (towerLevel) => ECONOMY.TOWER_UPGRADE_COST_BASE + (towerLevel - 1) * ECONOMY.TOWER_UPGRADE_COST_STEP
+const getTowerUpgradeCost = (state, towerLevel) => {
+  const { economy } = state.gameConfig
+  return economy.TOWER_UPGRADE_COST_BASE + (towerLevel - 1) * economy.TOWER_UPGRADE_COST_STEP
+}
 
 const getPointOnPathByDistance = (pathMeta, distance) => {
   if (!pathMeta.segments.length) {
@@ -234,8 +250,8 @@ const createEnemyPosition = (pathMeta, point) => {
   }
 }
 
-const moveEnemyAlongPath = (enemy, deltaMs, pathMeta) => {
-  const nextDistance = enemy.pathDistance + (enemy.speed * deltaMs) / 1000
+const moveEnemyAlongPath = (enemy, deltaMs, pathMeta, speed) => {
+  const nextDistance = enemy.pathDistance + (speed * deltaMs) / 1000
   const nextPoint = getPointOnPathByDistance(pathMeta, nextDistance)
 
   if (!nextPoint) {
@@ -264,10 +280,10 @@ class TowerEntity {
     this.x = payload.x
     this.y = payload.y
     this.level = 1
-    this.damage = TOWER_BASE_STATS.damage
-    this.health = TOWER_BASE_STATS.health
-    this.rateOfFire = TOWER_BASE_STATS.rateOfFire
-    this.attackRadius = TOWER_BASE_STATS.attackRadius
+    this.damage = payload.baseStats.damage
+    this.health = payload.baseStats.health
+    this.rateOfFire = payload.baseStats.rateOfFire
+    this.attackRadius = payload.baseStats.attackRadius
     this.cooldownMs = 0
   }
 }
@@ -277,9 +293,9 @@ class EnemyEntity {
     this.id = payload.id
     this.x = payload.x
     this.y = payload.y
-    this.health = ENEMY_BASE_STATS.health
-    this.radius = ENEMY_BASE_STATS.radius
-    this.speed = ENEMY_BASE_STATS.speed
+    this.health = payload.baseStats.health
+    this.radius = payload.baseStats.radius
+    this.speed = payload.baseStats.speed
     this.pathDistance = payload.pathDistance || 0
     this.hasReachedPathEnd = false
   }
@@ -291,8 +307,8 @@ class ProjectileEntity {
     this.sourceTowerId = payload.sourceTowerId
     this.targetEnemyId = payload.targetEnemyId
     this.damage = payload.damage
-    this.speed = payload.speed || PROJECTILE_BASE_STATS.speed
-    this.radius = payload.radius || PROJECTILE_BASE_STATS.radius
+    this.speed = payload.speed
+    this.radius = payload.radius
     this.x = payload.x
     this.y = payload.y
   }
@@ -304,10 +320,11 @@ export default {
     return {
       levels: LEVELS,
       currentLevelId: DEFAULT_LEVEL_ID,
+      gameConfig: createGameConfig(),
       towersByLevel: createByLevelList(),
       enemiesByLevel: createByLevelList(),
       projectilesByLevel: createByLevelList(),
-      currencyByLevel: createByLevelCollection(ECONOMY.STARTING_CURRENCY),
+      currencyByLevel: createByLevelCollection(DEFAULT_ECONOMY.STARTING_CURRENCY),
       selectedEnemyIdByLevel: createByLevelCollection(null),
       nextTowerId: 1,
       nextEnemyId: 1,
@@ -321,8 +338,7 @@ export default {
     getEnemies: (state) => getEnemies(state),
     getProjectiles: (state) => getProjectiles(state),
     getCurrency: (state) => getCurrency(state),
-    getEconomy: () => ECONOMY,
-    getLimits: () => LIMITS,
+    getGameConfig: (state) => state.gameConfig,
     getSelectedEnemyId: (state) => state.selectedEnemyIdByLevel[state.currentLevelId],
   },
   mutations: {
@@ -345,7 +361,7 @@ export default {
         return
       }
 
-      if (getCurrency(state) < ECONOMY.TOWER_BUILD_COST) {
+      if (getCurrency(state) < state.gameConfig.economy.TOWER_BUILD_COST) {
         return
       }
 
@@ -354,11 +370,12 @@ export default {
         slotId: slot.id,
         x: slot.x,
         y: slot.y,
+        baseStats: state.gameConfig.towerBaseStats,
       })
 
       state.nextTowerId += 1
       state.towersByLevel[state.currentLevelId] = [...towers, tower]
-      state.currencyByLevel[state.currentLevelId] = getCurrency(state) - ECONOMY.TOWER_BUILD_COST
+      state.currencyByLevel[state.currentLevelId] = getCurrency(state) - state.gameConfig.economy.TOWER_BUILD_COST
     },
     [MUTATIONS.UPGRADE_TOWER]: (state, slotId) => {
       const towers = getTowers(state)
@@ -368,11 +385,11 @@ export default {
       }
 
       const tower = towers[towerIndex]
-      if (tower.level >= LIMITS.MAX_TOWER_LEVEL) {
+      if (tower.level >= state.gameConfig.limits.MAX_TOWER_LEVEL) {
         return
       }
 
-      const upgradeCost = getTowerUpgradeCost(tower.level)
+      const upgradeCost = getTowerUpgradeCost(state, tower.level)
       if (getCurrency(state) < upgradeCost) {
         return
       }
@@ -380,10 +397,10 @@ export default {
       const upgradedTower = {
         ...tower,
         level: tower.level + 1,
-        damage: tower.damage + TOWER_UPGRADE_STEP.damage,
-        health: tower.health + TOWER_UPGRADE_STEP.health,
-        rateOfFire: tower.rateOfFire + TOWER_UPGRADE_STEP.rateOfFire,
-        attackRadius: tower.attackRadius + TOWER_UPGRADE_STEP.attackRadius,
+        damage: tower.damage + state.gameConfig.towerUpgradeStep.damage,
+        health: tower.health + state.gameConfig.towerUpgradeStep.health,
+        rateOfFire: tower.rateOfFire + state.gameConfig.towerUpgradeStep.rateOfFire,
+        attackRadius: tower.attackRadius + state.gameConfig.towerUpgradeStep.attackRadius,
       }
 
       state.towersByLevel[state.currentLevelId] = towers.map((item, index) => {
@@ -405,9 +422,10 @@ export default {
       const enemyPosition = createEnemyPosition(pathMeta, point || level.enemySpawn)
       const enemy = new EnemyEntity({
         id: state.nextEnemyId,
-        x: clampValue(enemyPosition.x, LIMITS.MIN_COORDINATE, level.width),
-        y: clampValue(enemyPosition.y, LIMITS.MIN_COORDINATE, level.height),
+        x: clampValue(enemyPosition.x, state.gameConfig.limits.MIN_COORDINATE, level.width),
+        y: clampValue(enemyPosition.y, state.gameConfig.limits.MIN_COORDINATE, level.height),
         pathDistance: enemyPosition.pathDistance,
+        baseStats: state.gameConfig.enemyBaseStats,
       })
 
       state.nextEnemyId += 1
@@ -423,13 +441,39 @@ export default {
       }
       state.selectedEnemyIdByLevel[state.currentLevelId] = targetEnemy.id
     },
+    [MUTATIONS.UPDATE_GAME_CONFIG]: (state, payload) => {
+      const section = state.gameConfig[payload.section]
+      if (!section || typeof section[payload.key] === 'undefined') {
+        return
+      }
+
+      const nextValue = Number(payload.value)
+      if (Number.isNaN(nextValue)) {
+        return
+      }
+
+      state.gameConfig = {
+        ...state.gameConfig,
+        [payload.section]: {
+          ...section,
+          [payload.key]: nextValue,
+        },
+      }
+    },
+    [MUTATIONS.SET_CURRENT_CURRENCY]: (state, value) => {
+      const nextValue = Number(value)
+      if (Number.isNaN(nextValue)) {
+        return
+      }
+      state.currencyByLevel[state.currentLevelId] = Math.max(0, nextValue)
+    },
     [MUTATIONS.APPLY_SIMULATION_TICK]: (state, deltaMs) => {
       const pathMeta = getLevelPathMeta(state)
       const towers = getTowers(state)
       const enemies = getEnemies(state)
       const projectiles = getProjectiles(state)
 
-      const nextEnemies = enemies.map((enemy) => moveEnemyAlongPath(enemy, deltaMs, pathMeta))
+      const nextEnemies = enemies.map((enemy) => moveEnemyAlongPath(enemy, deltaMs, pathMeta, state.gameConfig.enemyBaseStats.speed))
       const movedProjectiles = []
 
       projectiles.forEach((projectile) => {
@@ -492,6 +536,8 @@ export default {
           sourceTowerId: tower.id,
           targetEnemyId: targetEnemy.id,
           damage: tower.damage,
+          speed: state.gameConfig.projectileBaseStats.speed,
+          radius: state.gameConfig.projectileBaseStats.radius,
           x: tower.x,
           y: tower.y,
         })
@@ -517,7 +563,7 @@ export default {
       state.towersByLevel[state.currentLevelId] = nextTowers
       state.enemiesByLevel[state.currentLevelId] = aliveEnemies
       state.projectilesByLevel[state.currentLevelId] = aliveProjectiles
-      state.currencyByLevel[state.currentLevelId] = getCurrency(state) + defeatedEnemies.length * ECONOMY.ENEMY_KILL_REWARD
+      state.currencyByLevel[state.currentLevelId] = getCurrency(state) + defeatedEnemies.length * state.gameConfig.economy.ENEMY_KILL_REWARD
       state.selectedEnemyIdByLevel[state.currentLevelId] = selectedEnemyAlive ? selectedEnemyId : null
     },
   },
@@ -539,6 +585,12 @@ export default {
     },
     selectEnemy: (store, enemyId) => {
       store.commit(MUTATIONS.SET_SELECTED_ENEMY, enemyId)
+    },
+    updateGameConfigValue: (store, payload) => {
+      store.commit(MUTATIONS.UPDATE_GAME_CONFIG, payload)
+    },
+    setCurrentCurrency: (store, value) => {
+      store.commit(MUTATIONS.SET_CURRENT_CURRENCY, value)
     },
     runSimulationTick: (store, deltaMs) => {
       store.commit(MUTATIONS.APPLY_SIMULATION_TICK, deltaMs)
