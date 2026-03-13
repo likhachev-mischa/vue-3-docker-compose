@@ -5,8 +5,6 @@ const MUTATIONS = {
   REMOVE_TOWER: 'REMOVE_TOWER',
   ADD_ENEMY: 'ADD_ENEMY',
   SET_SELECTED_ENEMY: 'SET_SELECTED_ENEMY',
-  MOVE_SELECTED_ENEMY: 'MOVE_SELECTED_ENEMY',
-  MOVE_ENEMY_TO_POINT: 'MOVE_ENEMY_TO_POINT',
   APPLY_SIMULATION_TICK: 'APPLY_SIMULATION_TICK',
 }
 
@@ -32,6 +30,7 @@ const TOWER_UPGRADE_STEP = {
 const ENEMY_BASE_STATS = {
   health: 120,
   radius: 10,
+  speed: 90,
 }
 
 const PROJECTILE_BASE_STATS = {
@@ -87,8 +86,49 @@ const LEVELS = [
   },
 ]
 
+const createPathSegment = (startPoint, endPoint, distanceFromStart) => {
+  const dx = endPoint.x - startPoint.x
+  const dy = endPoint.y - startPoint.y
+  const length = Math.sqrt(dx * dx + dy * dy)
+
+  return {
+    startPoint,
+    endPoint,
+    dx,
+    dy,
+    length,
+    distanceFromStart,
+  }
+}
+
+const createPathMeta = (path) => {
+  let totalLength = 0
+  const segments = []
+
+  path.forEach((point, index) => {
+    const nextPoint = path[index + 1]
+    if (!nextPoint) {
+      return
+    }
+
+    const segment = createPathSegment(point, nextPoint, totalLength)
+    totalLength += segment.length
+    segments.push(segment)
+  })
+
+  return {
+    segments,
+    totalLength,
+  }
+}
+
 const LEVELS_MAP = LEVELS.reduce((accumulator, level) => {
   accumulator[level.id] = level
+  return accumulator
+}, {})
+
+const LEVEL_PATH_META_MAP = LEVELS.reduce((accumulator, level) => {
+  accumulator[level.id] = createPathMeta(level.path)
   return accumulator
 }, {})
 
@@ -105,6 +145,102 @@ const createByLevelList = () => LEVELS.reduce((accumulator, level) => {
 }, {})
 
 const clampValue = (value, min, max) => Math.min(Math.max(value, min), max)
+const getLevelPathMeta = (state) => LEVEL_PATH_META_MAP[state.currentLevelId]
+
+const getPointOnPathByDistance = (pathMeta, distance) => {
+  if (!pathMeta.segments.length) {
+    return null
+  }
+
+  const clampedDistance = clampValue(distance, 0, pathMeta.totalLength)
+  const segment = pathMeta.segments.find((item) => clampedDistance <= item.distanceFromStart + item.length) || pathMeta.segments[pathMeta.segments.length - 1]
+  const segmentDistance = clampedDistance - segment.distanceFromStart
+  const ratio = segment.length ? segmentDistance / segment.length : 0
+
+  return {
+    x: segment.startPoint.x + segment.dx * ratio,
+    y: segment.startPoint.y + segment.dy * ratio,
+    pathDistance: clampedDistance,
+  }
+}
+
+const getClosestPointOnSegment = (segment, point) => {
+  if (!segment.length) {
+    return {
+      x: segment.startPoint.x,
+      y: segment.startPoint.y,
+      pathDistance: segment.distanceFromStart,
+      distanceSquare: 0,
+    }
+  }
+
+  const pointDx = point.x - segment.startPoint.x
+  const pointDy = point.y - segment.startPoint.y
+  const projection = ((pointDx * segment.dx) + (pointDy * segment.dy)) / (segment.length * segment.length)
+  const ratio = clampValue(projection, 0, 1)
+  const closestX = segment.startPoint.x + segment.dx * ratio
+  const closestY = segment.startPoint.y + segment.dy * ratio
+  const dx = point.x - closestX
+  const dy = point.y - closestY
+
+  return {
+    x: closestX,
+    y: closestY,
+    pathDistance: segment.distanceFromStart + segment.length * ratio,
+    distanceSquare: dx * dx + dy * dy,
+  }
+}
+
+const getClosestPointOnPath = (pathMeta, point) => {
+  if (!pathMeta.segments.length) {
+    return null
+  }
+
+  const closestPoint = pathMeta.segments.reduce((nearestPoint, segment) => {
+    const candidatePoint = getClosestPointOnSegment(segment, point)
+    if (!nearestPoint || candidatePoint.distanceSquare < nearestPoint.distanceSquare) {
+      return candidatePoint
+    }
+    return nearestPoint
+  }, null)
+
+  return {
+    x: closestPoint.x,
+    y: closestPoint.y,
+    pathDistance: closestPoint.pathDistance,
+  }
+}
+
+const createEnemyPosition = (pathMeta, point) => {
+  const pathPoint = point ? getClosestPointOnPath(pathMeta, point) : getPointOnPathByDistance(pathMeta, 0)
+
+  if (pathPoint) {
+    return pathPoint
+  }
+
+  return {
+    x: point ? point.x : 0,
+    y: point ? point.y : 0,
+    pathDistance: 0,
+  }
+}
+
+const moveEnemyAlongPath = (enemy, deltaMs, pathMeta) => {
+  const nextDistance = enemy.pathDistance + (enemy.speed * deltaMs) / 1000
+  const nextPoint = getPointOnPathByDistance(pathMeta, nextDistance)
+
+  if (!nextPoint) {
+    return enemy
+  }
+
+  return {
+    ...enemy,
+    x: nextPoint.x,
+    y: nextPoint.y,
+    pathDistance: nextPoint.pathDistance,
+    hasReachedPathEnd: nextPoint.pathDistance >= pathMeta.totalLength,
+  }
+}
 
 const getLevel = (state) => LEVELS_MAP[state.currentLevelId] || LEVELS_MAP[DEFAULT_LEVEL_ID]
 const getTowers = (state) => state.towersByLevel[state.currentLevelId] || []
@@ -133,6 +269,9 @@ class EnemyEntity {
     this.y = payload.y
     this.health = ENEMY_BASE_STATS.health
     this.radius = ENEMY_BASE_STATS.radius
+    this.speed = ENEMY_BASE_STATS.speed
+    this.pathDistance = payload.pathDistance || 0
+    this.hasReachedPathEnd = false
   }
 }
 
@@ -147,13 +286,6 @@ class ProjectileEntity {
     this.x = payload.x
     this.y = payload.y
   }
-}
-
-export const KEY_BINDINGS = {
-  ARROW_UP: 'ArrowUp',
-  ARROW_DOWN: 'ArrowDown',
-  ARROW_LEFT: 'ArrowLeft',
-  ARROW_RIGHT: 'ArrowRight',
 }
 
 export default {
@@ -243,12 +375,14 @@ export default {
     },
     [MUTATIONS.ADD_ENEMY]: (state, point) => {
       const level = getLevel(state)
+      const pathMeta = getLevelPathMeta(state)
       const enemies = getEnemies(state)
-      const spawn = point || level.enemySpawn
+      const enemyPosition = createEnemyPosition(pathMeta, point || level.enemySpawn)
       const enemy = new EnemyEntity({
         id: state.nextEnemyId,
-        x: clampValue(spawn.x, LIMITS.MIN_COORDINATE, level.width),
-        y: clampValue(spawn.y, LIMITS.MIN_COORDINATE, level.height),
+        x: clampValue(enemyPosition.x, LIMITS.MIN_COORDINATE, level.width),
+        y: clampValue(enemyPosition.y, LIMITS.MIN_COORDINATE, level.height),
+        pathDistance: enemyPosition.pathDistance,
       })
 
       state.nextEnemyId += 1
@@ -264,47 +398,13 @@ export default {
       }
       state.selectedEnemyIdByLevel[state.currentLevelId] = targetEnemy.id
     },
-    [MUTATIONS.MOVE_SELECTED_ENEMY]: (state, delta) => {
-      const selectedEnemyId = state.selectedEnemyIdByLevel[state.currentLevelId]
-      if (!selectedEnemyId) {
-        return
-      }
-
-      const level = getLevel(state)
-      const enemies = getEnemies(state)
-      state.enemiesByLevel[state.currentLevelId] = enemies.map((enemy) => {
-        if (enemy.id !== selectedEnemyId) {
-          return enemy
-        }
-        return {
-          ...enemy,
-          x: clampValue(enemy.x + delta.x, LIMITS.MIN_COORDINATE, level.width),
-          y: clampValue(enemy.y + delta.y, LIMITS.MIN_COORDINATE, level.height),
-        }
-      })
-    },
-    [MUTATIONS.MOVE_ENEMY_TO_POINT]: (state, payload) => {
-      const { enemyId, point } = payload
-      const level = getLevel(state)
-      const enemies = getEnemies(state)
-
-      state.enemiesByLevel[state.currentLevelId] = enemies.map((enemy) => {
-        if (enemy.id !== enemyId) {
-          return enemy
-        }
-        return {
-          ...enemy,
-          x: clampValue(point.x, LIMITS.MIN_COORDINATE, level.width),
-          y: clampValue(point.y, LIMITS.MIN_COORDINATE, level.height),
-        }
-      })
-    },
     [MUTATIONS.APPLY_SIMULATION_TICK]: (state, deltaMs) => {
+      const pathMeta = getLevelPathMeta(state)
       const towers = getTowers(state)
       const enemies = getEnemies(state)
       const projectiles = getProjectiles(state)
 
-      const nextEnemies = enemies.map((enemy) => ({ ...enemy }))
+      const nextEnemies = enemies.map((enemy) => moveEnemyAlongPath(enemy, deltaMs, pathMeta))
       const movedProjectiles = []
 
       projectiles.forEach((projectile) => {
@@ -412,12 +512,6 @@ export default {
     },
     selectEnemy: (store, enemyId) => {
       store.commit(MUTATIONS.SET_SELECTED_ENEMY, enemyId)
-    },
-    moveSelectedEnemyByDelta: (store, delta) => {
-      store.commit(MUTATIONS.MOVE_SELECTED_ENEMY, delta)
-    },
-    moveEnemyToPoint: (store, payload) => {
-      store.commit(MUTATIONS.MOVE_ENEMY_TO_POINT, payload)
     },
     runSimulationTick: (store, deltaMs) => {
       store.commit(MUTATIONS.APPLY_SIMULATION_TICK, deltaMs)

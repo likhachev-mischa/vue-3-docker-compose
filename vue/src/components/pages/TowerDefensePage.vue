@@ -20,15 +20,10 @@
         ref="boardElement"
         class="towerDefensePage__boardFrame"
         tabindex="0"
-        @keydown="(event) => page.onBoardKeyDown(event)"
       >
         <svg
-          ref="svgElement"
           :viewBox="viewBox"
           class="towerDefensePage__board"
-          @mousemove="(event) => page.dragEnemy(event)"
-          @mouseup="() => page.stopEnemyDrag()"
-          @mouseleave="() => page.stopEnemyDrag()"
         >
           <polyline :points="pathPoints" class="towerDefensePage__path" />
 
@@ -73,7 +68,6 @@
             class="towerDefensePage__enemy"
             :class="{ 'towerDefensePage__enemy--active': enemy.id === selectedEnemyId }"
             @click.stop="() => page.selectEnemy(enemy.id)"
-            @mousedown.stop="(event) => page.startEnemyDrag(event, enemy.id)"
           />
 
           <circle
@@ -139,17 +133,17 @@
             </label>
           </div>
           <button type="button" class="towerDefensePage__actionButton" @click="() => page.spawnEnemyAtCustomPoint()">
-            Add Enemy At Point
+            Add Enemy On Path
           </button>
         </div>
 
         <div class="towerDefensePage__panelSection">
-          <div class="towerDefensePage__sectionTitle">Enemy Controls</div>
+          <div class="towerDefensePage__sectionTitle">Enemy Route</div>
           <div class="towerDefensePage__text">Enemies: {{ enemies.length }}</div>
           <div class="towerDefensePage__text">Projectiles: {{ projectiles.length }}</div>
           <div class="towerDefensePage__text">{{ selectedEnemyText }}</div>
           <div class="towerDefensePage__hint">
-            Drag enemy with cursor, use arrow keys to move selected enemy
+            Enemies automatically follow the highlighted path at a constant speed
           </div>
         </div>
       </div>
@@ -160,25 +154,14 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
-import { KEY_BINDINGS } from '@/store/towerDefense'
 import TowerDefensePageClass from '@/components/pages/towerDefense/TowerDefensePageClass'
 
 const TICK_MS = 120
-const MOVE_STEP = 16
-
-const KEY_TO_DELTA = {
-  [KEY_BINDINGS.ARROW_UP]: { x: 0, y: -MOVE_STEP },
-  [KEY_BINDINGS.ARROW_DOWN]: { x: 0, y: MOVE_STEP },
-  [KEY_BINDINGS.ARROW_LEFT]: { x: -MOVE_STEP, y: 0 },
-  [KEY_BINDINGS.ARROW_RIGHT]: { x: MOVE_STEP, y: 0 },
-}
 
 const store = useStore()
 
 const boardElement = ref(null)
-const svgElement = ref(null)
 const selectedSlotId = ref(null)
-const draggingEnemyId = ref(null)
 const simulationIntervalId = ref(null)
 const enemySpawnX = ref(0)
 const enemySpawnY = ref(0)
@@ -231,7 +214,7 @@ const selectedEnemyText = computed(() => {
   if (!selectedEnemy.value) {
     return 'No enemy selected'
   }
-  return `Enemy #${selectedEnemy.value.id}  hp:${Math.round(selectedEnemy.value.health)}  x:${Math.round(selectedEnemy.value.x)} y:${Math.round(selectedEnemy.value.y)}`
+  return `Enemy #${selectedEnemy.value.id}  hp:${Math.round(selectedEnemy.value.health)}  x:${Math.round(selectedEnemy.value.x)} y:${Math.round(selectedEnemy.value.y)}  route:${Math.round(selectedEnemy.value.pathDistance)}`
 })
 
 const normalizeSpawnCoordinate = (value, fallback, max) => {
@@ -241,35 +224,16 @@ const normalizeSpawnCoordinate = (value, fallback, max) => {
   return Math.min(Math.max(value, 0), max)
 }
 
-const toBoardPoint = (event) => {
-  if (!svgElement.value) {
-    return null
-  }
-
-  const rect = svgElement.value.getBoundingClientRect()
-  if (!rect.width || !rect.height) {
-    return null
-  }
-
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * currentLevel.value.width,
-    y: ((event.clientY - rect.top) / rect.height) * currentLevel.value.height,
-  }
-}
-
 const page = new TowerDefensePageClass({
   store,
   boardElement,
   currentLevel,
-  draggingEnemyId,
   enemySpawnX,
   enemySpawnY,
-  keyToDelta: KEY_TO_DELTA,
   normalizeSpawnCoordinate,
   selectedSlotId,
   simulationIntervalId,
   tickMs: TICK_MS,
-  toBoardPoint,
 })
 
 onMounted(() => page.mount())
@@ -374,7 +338,7 @@ onBeforeUnmount(() => page.unmount())
     fill: #a33636;
     stroke: #631212;
     stroke-width: 2;
-    cursor: grab;
+    cursor: pointer;
   }
 
   &__enemy--active {
