@@ -108,7 +108,7 @@
                 :value="currency"
                 type="number"
                 class="towerDefensePage__pointInput"
-                @input="(event) => page.updateCurrentCurrency(event)"
+                @input="(event) => page.updateCurrentCurrencyValue(event.target.value)"
               >
             </label>
             <div
@@ -127,7 +127,7 @@
                   :value="gameConfig[section.id][field.key]"
                   type="number"
                   class="towerDefensePage__pointInput"
-                  @input="(event) => page.updateGameConfigValue(section.id, field.key, event)"
+                  @input="(event) => page.updateGameConfigValue(section.id, field.key, event.target.value)"
                 >
               </label>
             </div>
@@ -570,26 +570,26 @@ onBeforeUnmount(() => page.unmount())
     stroke: #434343;
     stroke-width: 2;
     cursor: pointer;
-  }
 
-  &__enemy--red {
-    fill: #b83c3c;
-    stroke: #631212;
-  }
+    &--red {
+      fill: #b83c3c;
+      stroke: #631212;
+    }
 
-  &__enemy--blue {
-    fill: #4077c9;
-    stroke: #1b3b72;
-  }
+    &--blue {
+      fill: #4077c9;
+      stroke: #1b3b72;
+    }
 
-  &__enemy--yellow {
-    fill: #ddb93f;
-    stroke: #7d6412;
-  }
+    &--yellow {
+      fill: #ddb93f;
+      stroke: #7d6412;
+    }
 
-  &__enemy--active {
-    stroke: #ffe17d;
-    stroke-width: 3;
+    &--active {
+      stroke: #ffe17d;
+      stroke-width: 3;
+    }
   }
 
   &__projectile {
