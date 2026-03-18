@@ -1,17 +1,28 @@
+const ACTIONS = {
+  UPDATE_GAME_CONFIG_VALUE: 'towerDefense/updateGameConfigValue',
+  SET_CURRENT_CURRENCY: 'towerDefense/setCurrentCurrency',
+  SELECT_LEVEL: 'towerDefense/selectLevel',
+  ADD_TOWER_AT_SLOT: 'towerDefense/addTowerAtSlot',
+  UPGRADE_TOWER_AT_SLOT: 'towerDefense/upgradeTowerAtSlot',
+  REMOVE_TOWER_AT_SLOT: 'towerDefense/removeTowerAtSlot',
+  ADD_ENEMY_AT_POINT: 'towerDefense/addEnemyAtPoint',
+  SELECT_ENEMY: 'towerDefense/selectEnemy',
+  RESTART_GAME: 'towerDefense/restartGame',
+  RUN_SIMULATION_TICK: 'towerDefense/runSimulationTick',
+}
+
 class TowerDefensePageClass {
   constructor(payload) {
     this.store = payload.store
     this.boardElement = payload.boardElement
     this.currentLevel = payload.currentLevel
-    this.draggingEnemyId = payload.draggingEnemyId
     this.enemySpawnX = payload.enemySpawnX
     this.enemySpawnY = payload.enemySpawnY
-    this.keyToDelta = payload.keyToDelta
+    this.selectedEnemyTypeId = payload.selectedEnemyTypeId
     this.normalizeSpawnCoordinate = payload.normalizeSpawnCoordinate
     this.selectedSlotId = payload.selectedSlotId
     this.simulationIntervalId = payload.simulationIntervalId
     this.tickMs = payload.tickMs
-    this.toBoardPoint = payload.toBoardPoint
   }
 
   focusBoard = () => {
@@ -32,7 +43,7 @@ class TowerDefensePageClass {
   }
 
   selectLevel = (levelId) => {
-    this.store.dispatch('towerDefense/selectLevel', levelId)
+    this.store.dispatch(ACTIONS.SELECT_LEVEL, levelId)
     this.resetSlotSelection()
     this.resetEnemySpawnPoint()
     this.focusBoard()
@@ -47,7 +58,7 @@ class TowerDefensePageClass {
     if (!this.selectedSlotId.value) {
       return
     }
-    this.store.dispatch('towerDefense/addTowerAtSlot', this.selectedSlotId.value)
+    this.store.dispatch(ACTIONS.ADD_TOWER_AT_SLOT, this.selectedSlotId.value)
     this.focusBoard()
   }
 
@@ -55,7 +66,7 @@ class TowerDefensePageClass {
     if (!this.selectedSlotId.value) {
       return
     }
-    this.store.dispatch('towerDefense/upgradeTowerAtSlot', this.selectedSlotId.value)
+    this.store.dispatch(ACTIONS.UPGRADE_TOWER_AT_SLOT, this.selectedSlotId.value)
     this.focusBoard()
   }
 
@@ -63,69 +74,48 @@ class TowerDefensePageClass {
     if (!this.selectedSlotId.value) {
       return
     }
-    this.store.dispatch('towerDefense/removeTowerAtSlot', this.selectedSlotId.value)
+    this.store.dispatch(ACTIONS.REMOVE_TOWER_AT_SLOT, this.selectedSlotId.value)
     this.focusBoard()
   }
 
   spawnEnemyAtCustomPoint = () => {
     const level = this.currentLevel.value
-    const point = {
-      x: this.normalizeSpawnCoordinate(this.enemySpawnX.value, level.enemySpawn.x, level.width),
-      y: this.normalizeSpawnCoordinate(this.enemySpawnY.value, level.enemySpawn.y, level.height),
-    }
-    this.store.dispatch('towerDefense/addEnemyAtPoint', point)
+    this.store.dispatch(ACTIONS.ADD_ENEMY_AT_POINT, {
+      point: {
+        x: this.normalizeSpawnCoordinate(this.enemySpawnX.value, level.enemySpawn.x, level.width),
+        y: this.normalizeSpawnCoordinate(this.enemySpawnY.value, level.enemySpawn.y, level.height),
+      },
+      enemyTypeId: this.selectedEnemyTypeId.value,
+    })
     this.focusBoard()
   }
 
   selectEnemy = (enemyId) => {
-    this.store.dispatch('towerDefense/selectEnemy', enemyId)
+    this.store.dispatch(ACTIONS.SELECT_ENEMY, enemyId)
     this.focusBoard()
   }
 
-  onBoardKeyDown = (event) => {
-    const delta = this.keyToDelta[event.key]
-    if (!delta) {
-      return
-    }
-    event.preventDefault()
-    this.store.dispatch('towerDefense/moveSelectedEnemyByDelta', delta)
+  updateGameConfigValue = (sectionId, fieldKey, value) => {
+    this.store.dispatch(ACTIONS.UPDATE_GAME_CONFIG_VALUE, {
+      section: sectionId,
+      key: fieldKey,
+      value,
+    })
   }
 
-  startEnemyDrag = (event, enemyId) => {
-    event.preventDefault()
-    this.draggingEnemyId.value = enemyId
-    this.store.dispatch('towerDefense/selectEnemy', enemyId)
-    const point = this.toBoardPoint(event)
-    if (!point) {
-      return
-    }
-    this.store.dispatch('towerDefense/moveEnemyToPoint', {
-      enemyId,
-      point,
-    })
+  updateCurrentCurrencyValue = (value) => {
+    this.store.dispatch(ACTIONS.SET_CURRENT_CURRENCY, value)
+  }
+
+  restartGame = () => {
+    this.store.dispatch(ACTIONS.RESTART_GAME)
+    this.resetSlotSelection()
+    this.resetEnemySpawnPoint()
     this.focusBoard()
-  }
-
-  dragEnemy = (event) => {
-    if (!this.draggingEnemyId.value) {
-      return
-    }
-    const point = this.toBoardPoint(event)
-    if (!point) {
-      return
-    }
-    this.store.dispatch('towerDefense/moveEnemyToPoint', {
-      enemyId: this.draggingEnemyId.value,
-      point,
-    })
-  }
-
-  stopEnemyDrag = () => {
-    this.draggingEnemyId.value = null
   }
 
   runTick = () => {
-    this.store.dispatch('towerDefense/runSimulationTick', this.tickMs)
+    this.store.dispatch(ACTIONS.RUN_SIMULATION_TICK, this.tickMs)
   }
 
   mount = () => {
@@ -133,7 +123,6 @@ class TowerDefensePageClass {
     this.resetEnemySpawnPoint()
     this.focusBoard()
     this.simulationIntervalId.value = window.setInterval(() => this.runTick(), this.tickMs)
-    window.addEventListener('mouseup', this.stopEnemyDrag)
   }
 
   unmount = () => {
@@ -141,7 +130,6 @@ class TowerDefensePageClass {
       window.clearInterval(this.simulationIntervalId.value)
       this.simulationIntervalId.value = null
     }
-    window.removeEventListener('mouseup', this.stopEnemyDrag)
   }
 }
 
